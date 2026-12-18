@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0f172a" />
+  <title>RutaGo · Planificador de Entregas - San Luis</title>
+
+  <!-- MapLibre GL CSS -->
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css"
+  />
+
+  <!-- App Styles -->
+  <link rel="stylesheet" href="styles/main.css" />
+</head>
+<body>
+  <div class="app-shell" id="appShell" data-view="map">
+    <!-- Top Navigation Bar -->
+    <header class="topbar">
+      <div class="topbar-brand">
+        <div class="brand-logo" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 22s7-6.2 7-12a7 7 0 1 0-14 0c0 5.8 7 12 7 12Z" />
+            <circle cx="12" cy="10" r="2.5" />
+          </svg>
+        </div>
+        <div class="brand-text">
+          <h1>RutaGo</h1>
+          <span class="brand-subtitle">Hoja de ruta diaria</span>
+        </div>
+      </div>
+
+      <div class="topbar-controls">
+        <label class="city-select-wrap" title="Seleccionar ciudad">
+          <span class="sr-only">Ciudad</span>
+          <select id="citySelect" class="city-select" aria-label="Ciudad del mapa"></select>
+        </label>
+
+        <div class="stop-counter" id="stopCounter" title="Entregas marcadas hoy (recomendado: 10 a 60)">
+          <span class="counter-dot"></span>
+          <span id="stopCounterText">0 entregas</span>
+        </div>
+
+        <button
+          type="button"
+          id="finishBtn"
+          class="btn btn-primary btn-sm"
+          disabled
+          title="Finalizar marcación y ver el listado completo de entregas"
+        >
+          Ver listado
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Workspace -->
+    <main class="workspace">
+      <!-- Map Pane -->
+      <section class="map-pane" aria-label="Mapa de entregas">
+        <!-- Floating Search & Quick Tools -->
+        <div class="map-overlay-top">
+          <form id="searchForm" class="search-box" role="search">
+            <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <circle cx="11" cy="11" r="8" />
+              <path d="m21 21-4.3-4.3" />
+            </svg>
+            <input
+              type="search"
+              id="searchInput"
+              placeholder="Buscar calle o zona en la ciudad..."
+              autocomplete="off"
+              aria-label="Buscar dirección"
+            />
+            <button type="submit" class="search-submit" aria-label="Buscar">Ir</button>
+          </form>
+
+          <div class="map-actions">
+            <button type="button" id="locateBtn" class="btn-icon" title="Centrar en mi ubicación">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <circle cx="12" cy="12" r="3" />
+                <path d="M12 2v3M12 19v3M2 12h3M19 12h3" />
+              </svg>
+            </button>
+            <button type="button" id="undoBtn" class="btn-icon" disabled title="Deshacer último punto">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <path d="M9 14 4 9l5-5" />
+                <path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />
+              </svg>
+            </button>
+            <button type="button" id="clearBtn" class="btn-icon btn-icon-danger" disabled title="Borrar toda la ruta">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6" />
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <!-- Helper Banner -->
+        <div class="map-hint" id="mapHint">
+          <span class="hint-badge">Paso 1</span>
+          <span id="mapHintText">Tocá en el mapa para marcar la entrega #1. Podés arrastrar los pines para ajustarlos.</span>
+        </div>
+
+        <!-- MapLibre Map Container -->
+        <div id="map" class="map-canvas"></div>
+
+        <!-- Mobile Floating Summary Bar -->
+        <div class="mobile-bottom-bar" id="mobileBottomBar">
+          <div class="mobile-bar-info">
+            <strong id="mobileBarCount">0 puntos marcados</strong>
+            <span id="mobileBarLast">Tocá el mapa para agregar en orden</span>
+          </div>
+          <button type="button" id="mobileFinishBtn" class="btn btn-primary" disabled>
+            Finalizar ruta
+          </button>
+        </div>
+      </section>
+
+      <!-- Delivery List Pane -->
+      <aside class="list-pane" aria-label="Listado de puntos de entrega">
+        <div class="list-header">
+          <div class="list-header-top">
+            <div>
+              <h2>Listado de entregas</h2>
+              <p class="list-subtitle" id="listSubtitle">Marcá puntos en el mapa para armar tu recorrido.</p>
+            </div>
+            <button type="button" id="backToMapBtn" class="btn btn-ghost btn-sm mobile-only">
+              ← Seguir marcando
+            </button>
+          </div>
+
+          <!-- Progress & Distance Metrics -->
+          <div class="stats-grid" id="statsGrid">
+            <div class="stat-card">
+              <span class="stat-label">Entregas</span>
+              <strong class="stat-value" id="statTotal">0</strong>
+            </div>
+            <div class="stat-card">
+              <span class="stat-label">Completadas</span>
+              <strong class="stat-value" id="statDone">0 / 0</strong>
+            </div>
+            <div class="stat-card">
+              <span class="stat-label">Recorrido est.</span>
+              <strong class="stat-value" id="statDistance">0 km</strong>
+            </div>
+          </div>
+
+          <div class="progress-track" aria-hidden="true">
+            <div class="progress-fill" id="progressFill" style="width: 0%"></div>
+          </div>
+
+          <!-- Filter & Export Toolbar -->
+          <div class="list-toolbar">
+            <div class="filter-pills" role="tablist" aria-label="Filtrar entregas">
+              <button type="button" class="pill active" data-filter="all">Todas</button>
+              <button type="button" class="pill" data-filter="pending">Pendientes</button>
+              <button type="button" class="pill" data-filter="delivered">Entregadas</button>
+            </div>
+
+            <div class="export-actions">
+              <button type="button" id="copyListBtn" class="btn btn-outline btn-xs" disabled title="Copiar listado ordenado">
+                Copiar
+              </button>
+              <button type="button" id="printListBtn" class="btn btn-outline btn-xs" disabled title="Imprimir o guardar como PDF">
+                Imprimir
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Ordered Stops Container -->
+        <div class="list-body" id="deliveryListContainer">
+          <div class="empty-state" id="emptyState">
+            <div class="empty-icon" aria-hidden="true">📍</div>
+            <h3>Tu hoja de ruta está vacía</h3>
+            <p>
+              Hacé clic o tocá sobre el mapa de <strong>San Luis</strong> para ir marcando cada entrega en el orden que querés recorrerlas (de 10 a 60 paradas diarias).
+            </p>
+          </div>
+        </div>
+
+        <div class="list-footer" id="listFooter">
+          <button type="button" id="addMoreBtn" class="btn btn-secondary btn-block">
+            + Seguir agregando puntos en el mapa
+          </button>
+        </div>
+      </aside>
+    </main>
+
+    <!-- Mobile Tab Switcher -->
+    <nav class="mobile-tabs" aria-label="Navegación principal">
+      <button type="button" class="mobile-tab active" data-tab="map" id="tabMap">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21" />
+          <line x1="9" y1="3" x2="9" y2="18" />
+          <line x1="15" y1="6" x2="15" y2="21" />
+        </svg>
+        <span>Mapa</span>
+      </button>
+      <button type="button" class="mobile-tab" data-tab="list" id="tabList">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <line x1="8" y1="6" x2="21" y2="6" />
+          <line x1="8" y1="12" x2="21" y2="12" />
+          <line x1="8" y1="18" x2="21" y2="18" />
+          <circle cx="4" cy="6" r="1" />
+          <circle cx="4" cy="12" r="1" />
+          <circle cx="4" cy="18" r="1" />
+        </svg>
+        <span>Listado (<span id="tabListBadge">0</span>)</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- Toast Notification -->
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <!-- MapLibre GL JS -->
+  <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+
+  <!-- App Modules (ordered so it works both over http:// and file://) -->
+  <script defer src="src/config/cities.js"></script>
+  <script defer src="src/state/routeStore.js"></script>
+  <script defer src="src/services/geocoding.js"></script>
+  <script defer src="src/services/mapController.js"></script>
+  <script defer src="src/ui/deliveryList.js"></script>
+  <script defer src="src/app.js"></script>
+</body>
+</html>
