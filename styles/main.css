@@ -423,25 +423,6 @@ body {
   margin-left: auto;
 }
 
-.map-hint {
-  position: absolute;
-  bottom: 18px;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 410;
-  background: rgba(15, 23, 42, 0.9);
-  color: #f8fafc;
-  padding: 8px 14px;
-  border-radius: 999px;
-  font-size: 12.5px;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  box-shadow: var(--shadow-md);
-  max-width: calc(100% - 24px);
-  pointer-events: none;
-}
-
 .hint-badge {
   background: #3b82f6;
   color: #fff;
@@ -989,11 +970,6 @@ body {
     max-width: 135px;
     font-size: 12px;
     padding: 5px 8px;
-  }
-
-  .map-hint {
-    bottom: 84px;
-    font-size: 12px;
   }
 
   .mobile-only {

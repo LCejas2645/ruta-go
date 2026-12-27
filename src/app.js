@@ -20,8 +20,6 @@
     const locateBtn = document.getElementById('locateBtn');
     const undoBtn = document.getElementById('undoBtn');
     const clearBtn = document.getElementById('clearBtn');
-    const mapHint = document.getElementById('mapHint');
-    const mapHintText = document.getElementById('mapHintText');
     const orderingBanner = document.getElementById('orderingBanner');
     const orderingBannerText = document.getElementById('orderingBannerText');
     const applyOrderBtn = document.getElementById('applyOrderBtn');
@@ -196,7 +194,6 @@
       tabListBadge.textContent = String(count);
 
       orderingBanner.classList.toggle('hidden', !state.orderingMode);
-      mapHint.classList.toggle('hidden', Boolean(state.orderingMode));
 
       if (state.orderingMode) {
         const assignedCount = state.sequenceOrderIds.length;
@@ -211,12 +208,9 @@
 
       if (count === 0) {
         mobileBarLast.textContent = 'Tocá el mapa para agregar en orden';
-        mapHintText.textContent =
-          'Tocá en el mapa para marcar la entrega #1. Podés arrastrar los pines para ajustarlos.';
       } else {
         const lastStop = state.stops[count - 1];
         mobileBarLast.textContent = `Último (#${count}): ${lastStop.address}`;
-        mapHintText.textContent = `Tocá en el mapa para marcar la parada #${count + 1}, o presioná "Ver listado".`;
       }
     }
 
