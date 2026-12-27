@@ -33,7 +33,8 @@
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'bottom-right');
 
     let isLoaded = false;
-    let latestStops = [];
+    let isOrderingMode = false;
+    let latestLineStops = [];
     let searchMarker = null;
     const activeMarkers = [];
     const markerById = new Map();
@@ -61,7 +62,7 @@
       isLoaded = true;
       map.addSource('route-line', {
         type: 'geojson',
-        data: buildRouteGeoJson(latestStops),
+        data: buildRouteGeoJson(latestLineStops),
       });
 
       map.addLayer({
@@ -139,6 +140,12 @@
     }
 
     map.on('click', (e) => {
+      if (isOrderingMode) {
+        if (callbacks && typeof callbacks.onOrderingBackgroundClick === 'function') {
+          callbacks.onOrderingBackgroundClick();
+        }
+        return;
+      }
       if (callbacks && typeof callbacks.onMapClick === 'function') {
         const streetHint = findNearestStreetName(e.lngLat);
         callbacks.onMapClick(e.lngLat.lat, e.lngLat.lng, streetHint);
@@ -160,17 +167,31 @@
     }
 
     function render(state) {
-      latestStops = state.stops;
+      isOrderingMode = Boolean(state.orderingMode);
+      const byId = new Map(state.stops.map((s) => [s.id, s]));
+      const sequenceIndexById = new Map(
+        (state.sequenceOrderIds || []).map((id, i) => [id, i + 1])
+      );
+
+      latestLineStops = isOrderingMode
+        ? (state.sequenceOrderIds || []).map((id) => byId.get(id)).filter(Boolean)
+        : state.stops;
+
       clearMarkers();
-      updateRouteLine(state.stops);
+      updateRouteLine(latestLineStops);
 
       state.stops.forEach((stop, index) => {
-        const orderNumber = index + 1;
+        const assignedOrder = sequenceIndexById.get(stop.id);
+        const orderNumber = isOrderingMode ? assignedOrder || '•' : index + 1;
         const isSelected = stop.id === state.selectedStopId;
 
         const classes = ['pin-badge'];
-        if (stop.delivered) classes.push('delivered');
-        if (isSelected) classes.push('selected');
+        if (isOrderingMode) {
+          classes.push(assignedOrder ? 'assigned' : 'unassigned');
+        } else {
+          if (stop.delivered) classes.push('delivered');
+          if (isSelected) classes.push('selected');
+        }
 
         const el = document.createElement('div');
         el.className = 'delivery-marker';
@@ -193,7 +214,7 @@
         const marker = new maplibregl.Marker({
           element: el,
           anchor: 'bottom',
-          draggable: true,
+          draggable: !isOrderingMode,
         })
           .setLngLat([stop.lng, stop.lat])
           .setPopup(popup)
@@ -204,7 +225,9 @@
           if (callbacks && typeof callbacks.onMarkerSelect === 'function') {
             callbacks.onMarkerSelect(stop.id);
           }
-          marker.togglePopup();
+          if (!isOrderingMode) {
+            marker.togglePopup();
+          }
         });
 
         marker.on('dragend', () => {

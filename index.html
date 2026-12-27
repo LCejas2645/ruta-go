@@ -13,7 +13,7 @@
   />
 
   <!-- App Styles -->
-  <link rel="stylesheet" href="styles/main.css" />
+  <link rel="stylesheet" href="styles/main.css?v=3" />
 </head>
 <body>
   <div class="app-shell" id="appShell" data-view="map">
@@ -77,6 +77,9 @@
           </form>
 
           <div class="map-actions">
+            <button type="button" id="orderModeBtn" class="btn-icon btn-order-mode" disabled title="Asignar orden 1, 2, 3 tocando los pines">
+              <span>1·2·3</span>
+            </button>
             <button type="button" id="locateBtn" class="btn-icon" title="Centrar en mi ubicación">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
                 <circle cx="12" cy="12" r="3" />
@@ -94,6 +97,18 @@
                 <path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6" />
               </svg>
             </button>
+          </div>
+        </div>
+
+        <!-- Ordering Mode Banner -->
+        <div class="ordering-banner hidden" id="orderingBanner" role="status">
+          <div class="ordering-banner-text">
+            <span class="hint-badge">Ordenar</span>
+            <span id="orderingBannerText">Tocá los pines en el orden de entrega</span>
+          </div>
+          <div class="ordering-banner-actions">
+            <button type="button" id="applyOrderBtn" class="btn btn-primary btn-xs">Aplicar</button>
+            <button type="button" id="cancelOrderBtn" class="btn btn-secondary btn-xs">Cancelar</button>
           </div>
         </div>
 
@@ -220,11 +235,11 @@
   <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 
   <!-- App Modules (ordered so it works both over http:// and file://) -->
-  <script defer src="src/config/cities.js"></script>
-  <script defer src="src/state/routeStore.js"></script>
-  <script defer src="src/services/geocoding.js"></script>
-  <script defer src="src/services/mapController.js"></script>
-  <script defer src="src/ui/deliveryList.js"></script>
-  <script defer src="src/app.js"></script>
+  <script defer src="src/config/cities.js?v=3"></script>
+  <script defer src="src/state/routeStore.js?v=3"></script>
+  <script defer src="src/services/geocoding.js?v=3"></script>
+  <script defer src="src/services/mapController.js?v=3"></script>
+  <script defer src="src/ui/deliveryList.js?v=3"></script>
+  <script defer src="src/app.js?v=3"></script>
 </body>
 </html>

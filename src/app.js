@@ -16,10 +16,16 @@
 
     const searchForm = document.getElementById('searchForm');
     const searchInput = document.getElementById('searchInput');
+    const orderModeBtn = document.getElementById('orderModeBtn');
     const locateBtn = document.getElementById('locateBtn');
     const undoBtn = document.getElementById('undoBtn');
     const clearBtn = document.getElementById('clearBtn');
+    const mapHint = document.getElementById('mapHint');
     const mapHintText = document.getElementById('mapHintText');
+    const orderingBanner = document.getElementById('orderingBanner');
+    const orderingBannerText = document.getElementById('orderingBannerText');
+    const applyOrderBtn = document.getElementById('applyOrderBtn');
+    const cancelOrderBtn = document.getElementById('cancelOrderBtn');
 
     const mobileBarCount = document.getElementById('mobileBarCount');
     const mobileBarLast = document.getElementById('mobileBarLast');
@@ -76,11 +82,26 @@
         resolveAddressAsync(stop.id, lat, lng, streetHint);
       },
       onMarkerSelect: (stopId) => {
+        const current = store.getState();
+        if (current.orderingMode) {
+          const res = store.assignMapOrderStop(stopId);
+          if (res.completed) {
+            showToast('¡Orden completo aplicado al listado!');
+          } else if (res.assignedNumber) {
+            showToast(`Asignado como entrega #${res.assignedNumber}`);
+          } else if (res.removed) {
+            showToast('Número quitado, tocá otro pin');
+          }
+          return;
+        }
         store.setSelectedStop(stopId);
         const card = document.querySelector(`.stop-card[data-stop-id="${stopId}"]`);
         if (card) {
           card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
         }
+      },
+      onOrderingBackgroundClick: () => {
+        showToast('Tocá los pines en orden (o presioná Cancelar para agregar más)');
       },
       onMarkerMoved: (stopId, lat, lng, streetHint) => {
         store.updateStop(stopId, {
@@ -118,6 +139,13 @@
         },
         onMoveStop: (stopId, direction) => {
           store.moveStop(stopId, direction);
+        },
+        onMoveStopToIndex: (stopId, targetIndex) => {
+          store.moveStopToIndex(stopId, targetIndex);
+          showToast(`Parada movida a posición #${targetIndex + 1}`);
+        },
+        onNeedMoreStops: () => {
+          showToast('Agregá al menos 2 paradas para asignar el orden');
         },
         onRemoveStop: (stopId) => {
           store.removeStop(stopId);
@@ -161,9 +189,20 @@
 
       finishBtn.disabled = count === 0;
       mobileFinishBtn.disabled = count === 0;
-      undoBtn.disabled = count === 0;
-      clearBtn.disabled = count === 0;
+      orderModeBtn.disabled = count < 2;
+      orderModeBtn.classList.toggle('active', Boolean(state.orderingMode));
+      undoBtn.disabled = count === 0 || Boolean(state.orderingMode);
+      clearBtn.disabled = count === 0 || Boolean(state.orderingMode);
       tabListBadge.textContent = String(count);
+
+      orderingBanner.classList.toggle('hidden', !state.orderingMode);
+      mapHint.classList.toggle('hidden', Boolean(state.orderingMode));
+
+      if (state.orderingMode) {
+        const assignedCount = state.sequenceOrderIds.length;
+        orderingBannerText.textContent = `${assignedCount} de ${count} pines numerados · Tocá el siguiente pin (${assignedCount + 1})`;
+        applyOrderBtn.disabled = assignedCount === 0;
+      }
 
       mobileBarCount.textContent =
         count === 0
@@ -243,6 +282,28 @@
         },
         { enableHighAccuracy: true, timeout: 8000 }
       );
+    });
+
+    // Map Ordering Mode
+    orderModeBtn.addEventListener('click', () => {
+      const current = store.getState();
+      if (current.orderingMode) {
+        store.cancelMapOrdering();
+      } else {
+        store.startMapOrdering();
+        showToast('Tocá los pines sobre el mapa en el orden 1, 2, 3...');
+      }
+    });
+
+    applyOrderBtn.addEventListener('click', () => {
+      if (store.applyMapOrdering()) {
+        showToast('Nuevo orden aplicado al listado');
+      }
+    });
+
+    cancelOrderBtn.addEventListener('click', () => {
+      store.cancelMapOrdering();
+      showToast('Modo ordenar cancelado');
     });
 
     // Undo & Clear

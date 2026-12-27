@@ -2,13 +2,15 @@
   'use strict';
 
   function createDeliveryListUI(elements, callbacks) {
+    let activeDragCleanup = null;
+
     function createEmptyState(cityName) {
       const div = document.createElement('div');
       div.className = 'empty-state';
       div.innerHTML =
         '<div class="empty-icon" aria-hidden="true">📍</div>' +
         '<h3>Tu hoja de ruta está vacía</h3>' +
-        '<p>Hacé clic o tocá sobre el mapa de <strong></strong> para ir marcando cada entrega en el orden que querés recorrerlas (de 10 a 60 paradas diarias).</p>';
+        '<p>Hacé clic o tocá sobre el mapa de <strong></strong> para ir marcando cada entrega. Después podés asignar el orden 1, 2, 3 arrastrando o editando el número.</p>';
       div.querySelector('strong').textContent = cityName;
       return div;
     }
@@ -23,10 +25,137 @@
       return div;
     }
 
+    function attachDragHandlers(handle, card, stopId, startIndex, container) {
+      handle.addEventListener('pointerdown', (e) => {
+        if (e.pointerType === 'mouse' && e.button !== 0) return;
+        e.preventDefault();
+
+        if (activeDragCleanup) {
+          activeDragCleanup();
+        }
+
+        const startY = e.clientY;
+        const initialScrollTop = container.scrollTop;
+        let currentClientY = e.clientY;
+        let targetIndex = startIndex;
+        let autoScrollFrame = null;
+
+        const allCards = Array.from(container.querySelectorAll('.stop-card'));
+        const otherCards = allCards.filter((c) => c !== card);
+
+        card.classList.add('dragging');
+        handle.classList.add('grabbing');
+
+        function clearDropIndicators() {
+          otherCards.forEach((c) => {
+            c.classList.remove('drop-before', 'drop-after');
+          });
+        }
+
+        function updatePosition() {
+          const scrollDelta = container.scrollTop - initialScrollTop;
+          const deltaY = currentClientY - startY + scrollDelta;
+          card.style.transform = `translateY(${deltaY}px)`;
+
+          let insertSlot = 0;
+          for (let i = 0; i < otherCards.length; i++) {
+            const rect = otherCards[i].getBoundingClientRect();
+            const midpoint = rect.top + rect.height / 2;
+            if (currentClientY > midpoint) {
+              insertSlot = i + 1;
+            }
+          }
+
+          targetIndex = insertSlot;
+          clearDropIndicators();
+
+          if (targetIndex !== startIndex) {
+            if (insertSlot < otherCards.length) {
+              otherCards[insertSlot].classList.add('drop-before');
+            } else if (otherCards.length > 0) {
+              otherCards[otherCards.length - 1].classList.add('drop-after');
+            }
+          }
+        }
+
+        function stepAutoScroll() {
+          const containerRect = container.getBoundingClientRect();
+          const edgeThreshold = 46;
+          let scrollStep = 0;
+
+          if (currentClientY < containerRect.top + edgeThreshold) {
+            scrollStep = -7;
+          } else if (currentClientY > containerRect.bottom - edgeThreshold) {
+            scrollStep = 7;
+          }
+
+          if (scrollStep !== 0) {
+            container.scrollTop += scrollStep;
+            updatePosition();
+            autoScrollFrame = requestAnimationFrame(stepAutoScroll);
+          } else {
+            autoScrollFrame = null;
+          }
+        }
+
+        function onPointerMove(moveEvent) {
+          currentClientY = moveEvent.clientY;
+          updatePosition();
+          if (!autoScrollFrame) {
+            const containerRect = container.getBoundingClientRect();
+            if (
+              currentClientY < containerRect.top + 46 ||
+              currentClientY > containerRect.bottom - 46
+            ) {
+              autoScrollFrame = requestAnimationFrame(stepAutoScroll);
+            }
+          }
+        }
+
+        function cleanup(commit) {
+          global.removeEventListener('pointermove', onPointerMove);
+          global.removeEventListener('pointerup', onPointerUp);
+          global.removeEventListener('pointercancel', onPointerCancel);
+          if (autoScrollFrame) {
+            cancelAnimationFrame(autoScrollFrame);
+            autoScrollFrame = null;
+          }
+          clearDropIndicators();
+          card.classList.remove('dragging');
+          handle.classList.remove('grabbing');
+          card.style.transform = '';
+          activeDragCleanup = null;
+
+          if (commit && targetIndex !== startIndex) {
+            callbacks.onMoveStopToIndex(stopId, targetIndex);
+          }
+        }
+
+        function onPointerUp() {
+          cleanup(true);
+        }
+
+        function onPointerCancel() {
+          cleanup(false);
+        }
+
+        activeDragCleanup = () => cleanup(false);
+
+        global.addEventListener('pointermove', onPointerMove);
+        global.addEventListener('pointerup', onPointerUp);
+        global.addEventListener('pointercancel', onPointerCancel);
+      });
+    }
+
     function render(state, city, totalDistanceKm) {
+      if (activeDragCleanup) {
+        activeDragCleanup();
+      }
+
       const total = state.stops.length;
       const deliveredCount = state.stops.filter((s) => s.delivered).length;
       const pct = total > 0 ? Math.round((deliveredCount / total) * 100) : 0;
+      const canDragReorder = state.filter === 'all' && total > 1;
 
       // Update summary stats
       elements.statTotal.textContent = String(total);
@@ -36,12 +165,12 @@
 
       if (total === 0) {
         elements.listSubtitle.textContent = 'Marcá puntos en el mapa para armar tu recorrido.';
-      } else if (total < 10) {
-        elements.listSubtitle.textContent = `${total} ${total === 1 ? 'parada cargada' : 'paradas cargadas'} · Podés seguir agregando.`;
-      } else if (total <= 60) {
-        elements.listSubtitle.textContent = `Ruta lista con ${total} entregas en orden de recorrido.`;
+      } else if (state.filter !== 'all') {
+        elements.listSubtitle.textContent = 'Cambiá al filtro "Todas" para reordenar arrastrando.';
+      } else if (total === 1) {
+        elements.listSubtitle.textContent = '1 parada cargada · Agregá más puntos en el mapa.';
       } else {
-        elements.listSubtitle.textContent = `Ruta extensa (${total} entregas). Revisá el orden antes de salir.`;
+        elements.listSubtitle.textContent = `${total} entregas · Arrastrá desde ⠿ o tocá el número para ordenar.`;
       }
 
       elements.copyListBtn.disabled = total === 0;
@@ -52,7 +181,6 @@
         pill.classList.toggle('active', pill.dataset.filter === state.filter);
       });
 
-      // Render cards
       const container = elements.container;
       container.innerHTML = '';
 
@@ -86,12 +214,86 @@
         if (stop.id === state.selectedStopId) card.classList.add('selected');
         card.dataset.stopId = stop.id;
 
+        if (canDragReorder) {
+          const dragHandle = document.createElement('button');
+          dragHandle.type = 'button';
+          dragHandle.className = 'drag-handle';
+          dragHandle.title = 'Arrastrar para cambiar de posición';
+          dragHandle.setAttribute('aria-label', `Reordenar parada ${orderNumber}`);
+          dragHandle.textContent = '⠿';
+          attachDragHandlers(dragHandle, card, stop.id, orderNumber - 1, container);
+          card.appendChild(dragHandle);
+        }
+
+        const badgeWrap = document.createElement('div');
+        badgeWrap.className = 'stop-badge-wrap';
+
         const badge = document.createElement('button');
         badge.type = 'button';
         badge.className = 'stop-order-badge';
-        badge.title = 'Ver este punto en el mapa';
+        badge.title = total > 1 ? 'Tocá para asignar número de orden' : 'Parada #1';
         badge.textContent = stop.delivered ? '✓' : String(orderNumber);
-        badge.addEventListener('click', () => callbacks.onFocusStop(stop.id));
+
+        badge.addEventListener('click', (e) => {
+          e.stopPropagation();
+          if (total <= 1) {
+            if (typeof callbacks.onNeedMoreStops === 'function') {
+              callbacks.onNeedMoreStops();
+            }
+            return;
+          }
+          const orderInput = document.createElement('input');
+          orderInput.type = 'text';
+          orderInput.inputMode = 'numeric';
+          orderInput.pattern = '[0-9]*';
+          orderInput.className = 'stop-order-input';
+          orderInput.value = String(orderNumber);
+          orderInput.maxLength = 3;
+          orderInput.setAttribute('aria-label', `Nuevo número de orden para parada ${orderNumber}`);
+
+          const openedAt = Date.now();
+          let done = false;
+          const finishOrder = (save) => {
+            if (done) return;
+            done = true;
+            const digits = orderInput.value.replace(/\D+/g, '');
+            const parsed = parseInt(digits, 10);
+            if (save && !Number.isNaN(parsed)) {
+              const targetIdx = Math.max(0, Math.min(total - 1, parsed - 1));
+              if (targetIdx !== orderNumber - 1) {
+                callbacks.onMoveStopToIndex(stop.id, targetIdx);
+                return;
+              }
+            }
+            if (orderInput.parentNode === badgeWrap) {
+              badgeWrap.replaceChild(badge, orderInput);
+            }
+          };
+
+          orderInput.addEventListener('keydown', (ev) => {
+            if (ev.key === 'Enter') {
+              ev.preventDefault();
+              finishOrder(true);
+            } else if (ev.key === 'Escape') {
+              finishOrder(false);
+            }
+          });
+          orderInput.addEventListener('blur', () => {
+            if (Date.now() - openedAt < 120) {
+              orderInput.focus();
+              return;
+            }
+            finishOrder(true);
+          });
+
+          badgeWrap.replaceChild(orderInput, badge);
+          orderInput.focus();
+          try {
+            orderInput.select();
+          } catch (_) {}
+        });
+
+        badgeWrap.appendChild(badge);
 
         const content = document.createElement('div');
         content.className = 'stop-content';
@@ -154,7 +356,7 @@
 
         const coordsEl = document.createElement('div');
         coordsEl.className = 'stop-coords';
-        coordsEl.textContent = `Parada #${orderNumber} · ${stop.lat.toFixed(4)}, ${stop.lng.toFixed(4)}`;
+        coordsEl.textContent = `Orden #${orderNumber} · ${stop.lat.toFixed(4)}, ${stop.lng.toFixed(4)}`;
 
         const noteInput = document.createElement('input');
         noteInput.type = 'text';
@@ -228,7 +430,7 @@
         content.appendChild(noteInput);
         content.appendChild(actions);
 
-        card.appendChild(badge);
+        card.appendChild(badgeWrap);
         card.appendChild(content);
         fragment.appendChild(card);
       });

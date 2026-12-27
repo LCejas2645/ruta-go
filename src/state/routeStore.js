@@ -49,6 +49,8 @@
       stops: persisted ? persisted.stops : [],
       selectedStopId: null,
       filter: 'all', // 'all' | 'pending' | 'delivered'
+      orderingMode: false,
+      sequenceOrderIds: [],
     };
 
     const listeners = new Set();
@@ -77,6 +79,7 @@
       return {
         ...state,
         stops: state.stops.map((s) => ({ ...s })),
+        sequenceOrderIds: [...state.sequenceOrderIds],
       };
     }
 
@@ -120,6 +123,11 @@
     function removeStop(id) {
       const prevLen = state.stops.length;
       state.stops = state.stops.filter((stop) => stop.id !== id);
+      state.sequenceOrderIds = state.sequenceOrderIds.filter((x) => x !== id);
+      if (state.stops.length < 2) {
+        state.orderingMode = false;
+        state.sequenceOrderIds = [];
+      }
       if (state.selectedStopId === id) {
         state.selectedStopId = null;
       }
@@ -130,6 +138,11 @@
       if (state.stops.length === 0) return null;
       const removed = state.stops[state.stops.length - 1];
       state.stops = state.stops.slice(0, -1);
+      state.sequenceOrderIds = state.sequenceOrderIds.filter((x) => x !== removed.id);
+      if (state.stops.length < 2) {
+        state.orderingMode = false;
+        state.sequenceOrderIds = [];
+      }
       if (state.selectedStopId === removed.id) {
         state.selectedStopId = null;
       }
@@ -137,16 +150,69 @@
       return removed;
     }
 
+    function moveStopToIndex(id, targetIndex) {
+      const currentIndex = state.stops.findIndex((s) => s.id === id);
+      if (currentIndex === -1) return false;
+      const clampedIndex = Math.max(0, Math.min(state.stops.length - 1, targetIndex));
+      if (currentIndex === clampedIndex) return false;
+
+      const copy = [...state.stops];
+      const [item] = copy.splice(currentIndex, 1);
+      copy.splice(clampedIndex, 0, item);
+      state.stops = copy;
+      emit();
+      return true;
+    }
+
     function moveStop(id, direction) {
       const index = state.stops.findIndex((s) => s.id === id);
       if (index === -1) return;
-      const targetIndex = index + direction;
-      if (targetIndex < 0 || targetIndex >= state.stops.length) return;
+      moveStopToIndex(id, index + direction);
+    }
 
-      const copy = [...state.stops];
-      const [item] = copy.splice(index, 1);
-      copy.splice(targetIndex, 0, item);
-      state.stops = copy;
+    function startMapOrdering() {
+      if (state.stops.length < 2) return;
+      state.orderingMode = true;
+      state.sequenceOrderIds = [];
+      emit();
+    }
+
+    function applyMapOrdering() {
+      if (!state.orderingMode) return false;
+      const byId = new Map(state.stops.map((s) => [s.id, s]));
+      const assignedSet = new Set(state.sequenceOrderIds);
+      const ordered = state.sequenceOrderIds.map((id) => byId.get(id)).filter(Boolean);
+      const remaining = state.stops.filter((s) => !assignedSet.has(s.id));
+
+      state.stops = [...ordered, ...remaining];
+      state.orderingMode = false;
+      state.sequenceOrderIds = [];
+      emit();
+      return true;
+    }
+
+    function assignMapOrderStop(id) {
+      if (!state.orderingMode) return { completed: false };
+      const existingIdx = state.sequenceOrderIds.indexOf(id);
+      if (existingIdx !== -1) {
+        state.sequenceOrderIds = state.sequenceOrderIds.filter((x) => x !== id);
+        emit();
+        return { completed: false, removed: true };
+      }
+
+      state.sequenceOrderIds = [...state.sequenceOrderIds, id];
+      if (state.sequenceOrderIds.length >= state.stops.length) {
+        applyMapOrdering();
+        return { completed: true };
+      }
+      emit();
+      return { completed: false, assignedNumber: state.sequenceOrderIds.length };
+    }
+
+    function cancelMapOrdering() {
+      if (!state.orderingMode) return;
+      state.orderingMode = false;
+      state.sequenceOrderIds = [];
       emit();
     }
 
@@ -161,6 +227,8 @@
       if (state.stops.length === 0) return;
       state.stops = [];
       state.selectedStopId = null;
+      state.orderingMode = false;
+      state.sequenceOrderIds = [];
       emit();
     }
 
@@ -200,6 +268,11 @@
       removeStop,
       undoLast,
       moveStop,
+      moveStopToIndex,
+      startMapOrdering,
+      assignMapOrderStop,
+      applyMapOrdering,
+      cancelMapOrdering,
       toggleDelivered,
       clearRoute,
       setCity,
